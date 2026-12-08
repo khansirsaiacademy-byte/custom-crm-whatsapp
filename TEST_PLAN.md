@@ -46,7 +46,7 @@ fails, note the exact error and send it back — do not deploy.
 ## C. Live test (only after a spare number is paired + user approves publish)
 
 Prerequisites: free Groq key in env, OpenWA session `ready` (spare number,
-QR scan in the OpenWA dashboard), webhook registered in OpenWA pointing at
+QR scan in the CRM's WhatsApp Connect page), webhook registered in OpenWA pointing at
 the live CRM host (`/webhooks/openwa`), `MOCK_MODE=false`.
 
 1. **Raw payload** — send "hi" from a test phone; check the CRM inbox shows
@@ -63,7 +63,36 @@ the live CRM host (`/webhooks/openwa`), `MOCK_MODE=false`.
 6. **Pipeline** — drag the test lead to "Admitted" in the UI; refresh — it
    must stay "Admitted".
 
-## D. Known gaps / not tested
+## E. QR pairing tests (in-app WhatsApp Connect)
+
+### E1. Already run (2026-12-09, recorded)
+
+| # | Test | Result |
+|---|------|--------|
+| E1 | `npm test` — 18/18 pass (11 gates + 7 session tests) | ✅ |
+| E2 | Mock smoke test, port 3102 | ✅ create `khan-sir-main` → `qr_ready`; bad name rejected; SAMPLE QR data URL; simulate-ready → `ready` + active session in `/api/config`; frontend 200 with "WhatsApp Connect"; disconnect cleared active; delete removed it; server stopped, port free |
+
+### E2. Mock test (user, no number needed)
+
+```bash
+MOCK_MODE=true npm start
+# Open http://localhost:3000 → WhatsApp Connect
+```
+
+1. Create session `khan-sir-main` — a SAMPLE QR appears (labelled mock, not scannable).
+2. Click "Simulate scan (mock only)" — status must flip to "Connected ✅" and the "next steps" box appears.
+3. Disconnect — status "Disconnected", active session cleared. Delete — row gone.
+
+### E3. Live test (only after redeploy + user scans with a SPARE number)
+
+1. WhatsApp Connect → create session `khan-sir-main` → QR appears (real data URL from OpenWA).
+2. Spare number: WhatsApp → Settings → Linked Devices → Link a Device → scan the QR.
+3. Status must flip to "Connected ✅" within ~1 minute; the session row shows the paired phone number and "✅ Active".
+4. `/api/config` must show that session id as `sessionId`/`activeSessionId`.
+5. Send "hi" from a test phone — the message must appear in the Inbox (webhook registered) and a lead created.
+6. If the QR never appears: check the QR box message — "QR abhi ready nahi hai" means OpenWA is still starting the session; wait 30 s and press "Refresh QR". If it says the session is already authenticated, the number is already paired — check the session list instead.
+
+## F. Known gaps / not tested
 
 - Live OpenWA endpoints are from the verified Phase 1 plan (source-checked),
   but no live call has been made from this app yet — test C1 catches any

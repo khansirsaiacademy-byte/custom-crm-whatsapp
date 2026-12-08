@@ -47,6 +47,11 @@ Phase 1 n8n scaffold (`../phase-1/`) are **not touched** by this app.
    pending scheduled, opted-out; daily report table.
 8. **Settings page** — shows env config (keys masked/absent), OpenWA
    connection test, chat sync, sample-data seeding.
+9. **WhatsApp Connect (in-app QR pairing)** — create a session, show its QR
+   in the CRM itself, poll status until `ready`; the ready session becomes
+   the active session (stored in SQLite — `OPENWA_SESSION_ID` env is now
+   only a fallback). No need to open the OpenWA dashboard to pair. Mock mode
+   has a labelled SAMPLE QR + a "Simulate scan" button; nothing is sent.
 
 ### Approved course facts (the AI may use only these)
 
@@ -78,8 +83,10 @@ MOCK_MODE=true PORT=3000 npm start
 ```
 
 Live mode: fill `.env` (`OPENWA_BASE_URL`, `OPENWA_API_KEY`,
-`OPENWA_SESSION_ID`, `GROQ_API_KEY`, `OPENWA_WEBHOOK_SECRET`), restart,
-then in the OpenWA dashboard (Sessions → Webhooks on your session) register:
+`GROQ_API_KEY`, `OPENWA_WEBHOOK_SECRET`), restart — `OPENWA_SESSION_ID` is
+optional now: pair inside the CRM (WhatsApp Connect) and the ready session is
+stored in SQLite and used automatically; the env value is only a fallback.
+Then in the OpenWA dashboard (Sessions → Webhooks on your session) register:
 
 - URL: `https://<your-crm-host>/webhooks/openwa`
 - Events: `["message.received"]`, secret ≥ 16 chars (same as
@@ -87,13 +94,18 @@ then in the OpenWA dashboard (Sessions → Webhooks on your session) register:
 
 ## Test results (recorded 2026-12-09)
 
-- `npm test`: **11/11 pass** — STOP gate, START, working-hours (incl. overnight
-  ranges), handover keywords, validity gate (groups/status/media/own messages
-  rejected), 4096-char cap, language detection, dedup, opt-out on/off, stage
-  transitions (invalid stage / unknown lead rejected), phone normalisation.
-  One fix made during testing: the language heuristic first counted "fees" /
-  "course" as Hinglish words, so a fully English sentence was mis-detected;
-  the word list was narrowed to genuine Hinglish markers and the test passes.
+- `npm test`: **18/18 pass** — the original 11 unit tests (STOP gate, START,
+  working-hours incl. overnight ranges, handover keywords, validity gate,
+  4096-char cap, language detection, dedup, opt-out on/off, stage transitions,
+  phone normalisation) + 7 session tests (name validation, status mapping, QR
+  payload shapes, mock QR, DB-beats-env active session, mock
+  create→QR→ready→disconnect→delete lifecycle, session rows).
+- QR smoke test (mock mode, port 3102, 2026-12-09 ~03:28 IST): health OK;
+  create session `khan-sir-main` → `qr_ready`; bad name (`ab`) rejected;
+  QR returned as a labelled SAMPLE data URL; simulate-ready → `ready` and
+  `/api/config` showed it as the active session; frontend `/` returned 200
+  with the "WhatsApp Connect" nav; disconnect cleared the active session;
+  delete removed it; sessions list empty afterwards; server stopped, port free.
 - Smoke test (mock mode, port 3101, 2026-12-09 ~03:17 IST): server started,
   `/api/health` OK, seeded 3 sample leads, simulated inbound "fees kya hai?"
   → correctly answered with the **after-hours** message (03:17 IST is outside
@@ -102,14 +114,17 @@ then in the OpenWA dashboard (Sessions → Webhooks on your session) register:
   "admitted" worked, frontend + logo returned HTTP 200. Server stopped after.
 - **Not tested yet:** live OpenWA (no session paired), Groq call (no key in
   this workspace — by design), Google Sheets (optional, not configured).
+  Live QR pairing is also untested — see `TEST_PLAN.md` §E.
   See `TEST_PLAN.md`.
 
 ## Publish later (only after the user tests + approves)
 
 1. User tests locally (see `TEST_PLAN.md`) and says "publish".
 2. Get a free Groq key, set it in Coolify env (never in chat/code).
-3. Pair a **spare** WhatsApp number in OpenWA (Sessions → create → QR scan;
-   never the main number) and copy the session id.
+3. Pair a **spare** WhatsApp number in the CRM itself (WhatsApp Connect →
+   create session `khan-sir-main` → scan QR; never the main number) — the
+   ready session becomes the active one automatically. No need to open the
+   OpenWA dashboard to pair.
 4. In Coolify: new service from this repo/folder (or `docker-compose.yml`),
    set the env vars from `.env.example`, persistent volume for `/app/data`
    (the SQLite file), domain e.g. `crm-app.khansirai.cloud`, HTTPS on.
@@ -137,8 +152,11 @@ src/openwa.js        OpenWA REST client (verified endpoints only)
 src/ai.js            Groq free-tier call + approved system prompt
 src/sheets.js        optional Google Sheets logger (service account, no extra dep)
 src/webhook.js       incoming-webhook pipeline (one responder, one gate)
+src/sessions.js      in-app QR pairing: create/list/QR/status/disconnect/delete,
+                     active session in SQLite (DB beats env OPENWA_SESSION_ID)
 src/scheduler.js     scheduled-send loop (30 s, STOP + cap)
 public/              index.html, style.css, app.js, logo.jpg
 tests/gates.test.js  11 unit tests
+tests/sessions.test.js  7 session/QR tests
 Dockerfile, docker-compose.yml, .env.example, README.md, TEST_PLAN.md
 ```

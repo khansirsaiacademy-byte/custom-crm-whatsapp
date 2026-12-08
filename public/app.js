@@ -6,9 +6,13 @@ const api = {
 };
 const STAGES = ['new', 'contacted', 'interested', 'admitted', 'not-interested'];
 let currentChat = null;
+let isMock = false;
+let connectPoll = null;
+let currentSessionId = null;
 
 document.querySelectorAll('nav button').forEach((b) => {
   b.addEventListener('click', () => {
+    if (connectPoll) { clearInterval(connectPoll); connectPoll = null; }
     document.querySelectorAll('nav button').forEach((x) => x.classList.remove('active'));
     document.querySelectorAll('.page').forEach((x) => x.classList.remove('active'));
     b.classList.add('active');
@@ -19,6 +23,7 @@ document.querySelectorAll('nav button').forEach((b) => {
 
 async function loadPage(page) {
   if (page === 'dashboard') loadDashboard();
+  if (page === 'connect') loadConnect();
   if (page === 'inbox') loadChats();
   if (page === 'pipeline') loadPipeline();
   if (page === 'scheduled') loadScheduled();
@@ -29,6 +34,7 @@ async function loadPage(page) {
 
 async function loadConfig() {
   const c = await api.get('/api/config');
+  isMock = !!c.mockMode;
   const badge = $('#modeBadge');
   badge.textContent = c.mockMode ? 'MOCK MODE — SAMPLE DATA' : 'LIVE MODE';
   badge.classList.toggle('mock', c.mockMode);
@@ -45,6 +51,97 @@ async function loadDashboard() {
     <div class="card"><b>${s.optedOut}</b><span>Opted out</span></div>
     <div class="card"><b>${s.leadsByStage.new || 0}</b><span>New leads</span></div>`;
 }
+
+const STATUS_LABEL = {
+  qr_ready: 'QR ready — scan karo',
+  ready: 'Connected ✅',
+  connecting: 'Connecting…',
+  disconnected: 'Disconnected',
+  failed: 'Failed — try again',
+  unknown: 'Unknown',
+  created: 'Connecting…',
+  initializing: 'Connecting…',
+  authenticating: 'Connecting…',
+  action_required: 'Failed — try again',
+};
+
+async function loadConnect() {
+  const rows = await api.get('/api/sessions');
+  const list = Array.isArray(rows) ? rows : [];
+  $('#sessionList').innerHTML = list.length ? `<table><thead><tr><th>Name</th><th>Status</th><th>Phone</th><th>Active</th><th></th></tr></thead><tbody>` +
+    list.map((s) => `<tr><td>${escapeHtml(s.name || '')}</td><td>${escapeHtml(STATUS_LABEL[s.status] || s.status || '')}</td><td>${escapeHtml(s.phone || '—')}</td><td>${s.active ? '✅ Active' : ''}</td><td><button data-qr="${s.id}">Show QR</button> <button data-disconnect="${s.id}">Disconnect</button> <button data-del="${s.id}">Delete</button></td></tr>`).join('') +
+    '</tbody></table>' : '<p class="hint">No sessions yet — create one above, then scan its QR with a spare number.</p>';
+  document.querySelectorAll('[data-qr]').forEach((b) => b.addEventListener('click', () => showQr(b.dataset.qr)));
+  document.querySelectorAll('[data-disconnect]').forEach((b) => b.addEventListener('click', async () => {
+    await fetch('/api/sessions/' + b.dataset.disconnect + '/disconnect', { method: 'POST' });
+    currentSessionId = null; $('#qrBox').style.display = 'none'; $('#connectNext').style.display = 'none';
+    loadConnect();
+  }));
+  document.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (!confirm('Delete this session?')) return;
+    await fetch('/api/sessions/' + b.dataset.del, { method: 'DELETE' });
+    currentSessionId = null; $('#qrBox').style.display = 'none'; $('#connectNext').style.display = 'none';
+    loadConnect();
+  }));
+  const active = list.find((s) => s.active && s.status === 'ready');
+  $('#connectNext').style.display = active ? '' : 'none';
+}
+
+async function showQr(id) {
+  currentSessionId = id;
+  $('#qrBox').style.display = '';
+  $('#connectNext').style.display = 'none';
+  $('#simulateReady').style.display = isMock ? '' : 'none';
+  await refreshQr();
+  if (connectPoll) clearInterval(connectPoll);
+  connectPoll = setInterval(async () => {
+    if (!currentSessionId) { clearInterval(connectPoll); connectPoll = null; return; }
+    const st = await api.get('/api/sessions/' + currentSessionId + '/status');
+    if (st.session && st.session.status === 'ready') {
+      clearInterval(connectPoll); connectPoll = null;
+      $('#qrBox').style.display = 'none'; $('#connectNext').style.display = '';
+      loadConnect();
+      return;
+    }
+    if (st.session && st.session.status === 'qr_ready') await refreshQr();
+    loadConnect();
+  }, 5000);
+}
+
+async function refreshQr() {
+  if (!currentSessionId) return;
+  const r = await api.get('/api/sessions/' + currentSessionId + '/qr');
+  const img = $('#qrImg');
+  const txt = $('#qrText');
+  if (r.qrCode) {
+    img.src = r.qrCode; img.style.display = ''; txt.style.display = 'none';
+    $('#qrTitle').textContent = r.mock ? 'Scan this QR (SAMPLE — mock only)' : 'Scan this QR';
+  } else if (r.qrText) {
+    img.style.display = 'none'; txt.style.display = ''; txt.textContent = 'QR text: ' + r.qrText;
+  } else {
+    img.style.display = 'none'; txt.style.display = '';
+    txt.textContent = 'QR abhi ready nahi hai — ' + (r.error || 'thoda wait karo, phir Refresh QR dabao.');
+  }
+}
+
+$('#sessionForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const r = await api.post('/api/sessions', { name: f.get('name') });
+  if (!r.ok) { alert('Session create failed: ' + (r.error || 'unknown')); return; }
+  if (r.warning) alert(r.warning);
+  loadConnect();
+  showQr(r.session.id);
+});
+$('#refreshQr').addEventListener('click', refreshQr);
+$('#simulateReady').addEventListener('click', async () => {
+  if (!currentSessionId) return;
+  const r = await api.post('/api/simulate/session-ready', { id: currentSessionId });
+  if (!r.ok) { alert('Simulate failed: ' + (r.error || 'unknown')); return; }
+  if (connectPoll) { clearInterval(connectPoll); connectPoll = null; }
+  $('#qrBox').style.display = 'none'; $('#connectNext').style.display = '';
+  loadConnect();
+});
 
 async function loadChats() {
   const chats = await api.get('/api/chats');

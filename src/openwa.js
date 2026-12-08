@@ -23,9 +23,13 @@ const openwa = {
   configured() { return Boolean(config.openwaApiKey && config.openwaSessionId); },
   health: () => fetch(`${config.openwaBaseUrl}/api/health`).then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => null) })).catch((e) => ({ ok: false, status: 0, data: String(e) })),
   listSessions: () => request('GET', '/sessions'),
+  createSession: (name) => request('POST', '/sessions', { name }),
   getSession: (id) => request('GET', `/sessions/${id}`),
+  deleteSession: (id) => request('DELETE', `/sessions/${id}`),
   getQr: (id) => request('GET', `/sessions/${id}/qr`),
   startSession: (id) => request('POST', `/sessions/${id}/start`),
+  stopSession: (id) => request('POST', `/sessions/${id}/stop`),
+  logoutSession: (id) => request('POST', `/sessions/${id}/logout`),
   listChats: (id) => request('GET', `/sessions/${id}/chats`),
   getMessages: (id, chatId, limit = 50) =>
     request('GET', `/sessions/${id}/messages?chatId=${encodeURIComponent(chatId)}&limit=${limit}`),

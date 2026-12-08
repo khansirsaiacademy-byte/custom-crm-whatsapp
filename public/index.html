@@ -17,6 +17,7 @@
 </header>
 <nav>
   <button data-page="dashboard" class="active">Dashboard</button>
+  <button data-page="connect">WhatsApp Connect</button>
   <button data-page="inbox">Inbox</button>
   <button data-page="pipeline">Pipeline</button>
   <button data-page="scheduled">Scheduled</button>
@@ -31,6 +32,40 @@
     <p class="hint">Messages today · leads by stage · AI replies · pending scheduled sends · opted-out numbers.</p>
     <h3>Test without a paired number</h3>
     <p>Mock mode lets you test the inbox and pipeline with sample data — nothing is sent to WhatsApp. Use <b>Settings → Seed sample data</b>, then send a simulated message from the Inbox.</p>
+  </section>
+
+  <section id="page-connect" class="page">
+    <h2>WhatsApp Connect — QR Pairing</h2>
+    <p class="hint"><b>Spare number se hi pair karo — main number kabhi nahi.</b> OpenWA unofficial WhatsApp hai — ban risk hota hai. Naya number pehle normal chats se warm up karo, phir AI/automation on karo.</p>
+    <form id="sessionForm" class="form">
+      <input name="name" placeholder="Session name, e.g. khan-sir-main" value="khan-sir-main" required minlength="3" maxlength="50">
+      <button type="submit">Create session</button>
+    </form>
+    <p class="hint">Session name: sirf letters, numbers aur hyphens (3–50 characters).</p>
+    <div id="sessionList"></div>
+    <div id="qrBox" class="qr-box" style="display:none">
+      <h3 id="qrTitle">Scan this QR</h3>
+      <img id="qrImg" alt="WhatsApp QR code" style="max-width:280px;border-radius:12px">
+      <p id="qrText" style="display:none"></p>
+      <p class="qr-steps">
+        <b>Kaise scan karein:</b><br>
+        1. Spare number wale phone me WhatsApp kholo<br>
+        2. <b>Settings → Linked Devices → Link a Device</b><br>
+        3. Upar wala QR scan karo<br>
+        4. Status "Connected ✅" hote hi ye session active ho jayega — Inbox, AI reply aur Scheduled sab isi number se chalenge.
+      </p>
+      <p class="hint">QR har kuch seconds me badalta hai — page khud refresh karta hai. QR na aaye to thoda wait karo, phir "Refresh QR" dabao.</p>
+      <button id="refreshQr">Refresh QR</button>
+      <button id="simulateReady" style="display:none">Simulate scan (mock only)</button>
+    </div>
+    <div id="connectNext" style="display:none">
+      <h3>Connected ✅ — agle steps</h3>
+      <ol>
+        <li>OpenWA dashboard me is session par webhook register karo: <code>/webhooks/openwa</code> (is CRM ka URL + /webhooks/openwa)</li>
+        <li>Settings me check karo — Groq key set hai ya nahi (AI reply ke liye free Groq key chahiye)</li>
+        <li>Inbox me ek test message bhejo — AI reply aana chahiye (09:00–22:00 IST ke beech)</li>
+      </ol>
+    </div>
   </section>
 
   <section id="page-inbox" class="page">

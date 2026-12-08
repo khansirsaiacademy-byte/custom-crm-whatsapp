@@ -7,11 +7,15 @@ const config = require('./src/config');
 const dbmod = require('./src/db');
 const gates = require('./src/gates');
 const openwa = require('./src/openwa');
+const sessions = require('./src/sessions');
 const webhook = require('./src/webhook');
 const scheduler = require('./src/scheduler');
 const sheets = require('./src/sheets');
 
 const db = dbmod.openDb(config.dbPath);
+// A session paired earlier in this app (stored in SQLite) beats the env
+// OPENWA_SESSION_ID; the env value stays the fallback.
+sessions.initActiveSession(db);
 const app = express();
 
 // Raw body only for the webhook route (HMAC needs the exact bytes).
@@ -28,11 +32,54 @@ app.get('/api/config', (req, res) => res.json({
   brand: BRAND, mockMode: config.mockMode,
   openwaBaseUrl: config.openwaBaseUrl,
   openwaConfigured: openwa.configured(),
-  sessionId: config.openwaSessionId || '',
+  sessionId: sessions.resolveSessionId(db, config.openwaSessionId) || '',
+  activeSessionId: sessions.getActiveSessionId(db) || '',
   aiEnabled: config.aiEnabled, groqModel: config.groqModel, groqKeySet: Boolean(config.groqApiKey),
   workStartHour: config.workStartHour, workEndHour: config.workEndHour,
   dailySendCap: config.dailySendCap, sheetsEnabled: sheets.enabled(),
 }));
+
+// --- WhatsApp session / QR pairing (in-app, no need to open OpenWA) --------
+app.get('/api/sessions', async (req, res) => {
+  const rows = sessions.listSessionRows(db);
+  const activeId = sessions.getActiveSessionId(db);
+  if (config.mockMode || !config.openwaApiKey) {
+    return res.json(rows.map((r) => ({ ...r, active: r.id === activeId, source: r.is_mock ? 'mock' : 'db' })));
+  }
+  const r = await openwa.listSessions();
+  if (!r.ok) return res.json(rows.map((x) => ({ ...x, active: x.id === activeId, source: 'db', liveError: `OpenWA ${r.status}` })));
+  const list = Array.isArray(r.data) ? r.data : [];
+  for (const s of list) {
+    sessions.saveSession(db, { id: s.id, name: s.name || '', status: s.status || 'unknown', phone: s.phone || '', pushName: s.pushName || '', isMock: false });
+  }
+  const merged = sessions.listSessionRows(db);
+  res.json(merged.map((x) => ({ ...x, active: x.id === activeId, source: 'openwa' })));
+});
+app.post('/api/sessions', async (req, res) => {
+  const r = await sessions.createSession(db, openwa, { name: (req.body && req.body.name) || '', mock: config.mockMode });
+  if (!r.ok) return res.status(400).json(r);
+  res.status(201).json(r);
+});
+app.get('/api/sessions/:id/qr', async (req, res) => {
+  const r = await sessions.fetchQr(db, openwa, req.params.id, config.mockMode);
+  if (!r.ok) return res.status(502).json(r);
+  res.json(r);
+});
+app.get('/api/sessions/:id/status', async (req, res) => {
+  const r = await sessions.fetchStatus(db, openwa, req.params.id, config.mockMode);
+  if (!r.ok) return res.status(502).json(r);
+  res.json(r);
+});
+app.post('/api/sessions/:id/disconnect', async (req, res) => {
+  const r = await sessions.disconnectSession(db, openwa, req.params.id, config.mockMode);
+  if (!r.ok) return res.status(502).json(r);
+  res.json(r);
+});
+app.delete('/api/sessions/:id', async (req, res) => {
+  const r = await sessions.deleteSession(db, openwa, req.params.id, config.mockMode);
+  if (!r.ok) return res.status(502).json(r);
+  res.json(r);
+});
 
 app.get('/api/leads', (req, res) => res.json(dbmod.listLeads(db)));
 app.post('/api/leads/:phone/stage', (req, res) => {
@@ -69,7 +116,7 @@ app.post('/api/chats/:chatId/read', (req, res) => {
 // Pull chats from OpenWA into the local inbox (live mode only).
 app.post('/api/sync/chats', async (req, res) => {
   if (config.mockMode || !openwa.configured()) return res.json({ ok: false, error: 'Mock mode or OpenWA not configured — use sample data.' });
-  const r = await openwa.listChats(config.openwaSessionId);
+  const r = await openwa.listChats(sessions.resolveSessionId(db, config.openwaSessionId));
   if (!r.ok) return res.status(502).json({ ok: false, error: `OpenWA ${r.status}` });
   const list = Array.isArray(r.data) ? r.data : (r.data && r.data.chats) || [];
   let n = 0;
@@ -121,7 +168,7 @@ app.get('/api/reports/daily', (req, res) => {
 app.get('/api/openwa/test', async (req, res) => {
   const health = await openwa.health();
   let session = null;
-  if (health.ok && openwa.configured()) session = await openwa.getSession(config.openwaSessionId);
+  if (health.ok && openwa.configured()) session = await openwa.getSession(sessions.resolveSessionId(db, config.openwaSessionId));
   res.json({ health, session });
 });
 
@@ -141,6 +188,13 @@ app.post('/api/simulate/webhook', async (req, res) => {
   };
   const result = await webhook.handleIncoming(db, Buffer.from(JSON.stringify(payload)), undefined);
   res.json({ ok: true, simulated: true, ...result });
+});
+// Mock-only: simulate a successful QR scan for a mock session.
+app.post('/api/simulate/session-ready', (req, res) => {
+  if (!config.mockMode) return res.status(400).json({ ok: false, error: 'Mock mode only' });
+  const r = sessions.mockSimulateReady(db, req.body && req.body.id);
+  if (!r.ok) return res.status(400).json(r);
+  res.json(r);
 });
 app.post('/api/simulate/seed', (req, res) => {
   // Sample chats/leads for testing the UI without a paired number.
