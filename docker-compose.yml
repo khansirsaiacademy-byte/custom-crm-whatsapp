@@ -1,0 +1,27 @@
+# Coolify / local Docker run for the Khan Sir's AI Academy WhatsApp CRM.
+# DO NOT deploy until the user has tested locally and explicitly approved publishing.
+services:
+  crm:
+    build: .
+    image: khan-sir-ai-crm:0.1.0
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      - OPENWA_BASE_URL=${OPENWA_BASE_URL:-https://whatsappsrm.khansirai.cloud}
+      - OPENWA_API_KEY=${OPENWA_API_KEY:-}
+      - OPENWA_SESSION_ID=${OPENWA_SESSION_ID:-}
+      - OPENWA_WEBHOOK_SECRET=${OPENWA_WEBHOOK_SECRET:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-llama-3.3-70b-versatile}
+      - AI_ENABLED=${AI_ENABLED:-true}
+      - WORK_START_HOUR=${WORK_START_HOUR:-9}
+      - WORK_END_HOUR=${WORK_END_HOUR:-22}
+      - DAILY_SEND_CAP=${DAILY_SEND_CAP:-50}
+      - SHEETS_ENABLED=${SHEETS_ENABLED:-false}
+      - SHEETS_SPREADSHEET_ID=${SHEETS_SPREADSHEET_ID:-}
+    volumes:
+      - crm-data:/app/data
+    ports:
+      - "3000:3000"
+volumes:
+  crm-data:

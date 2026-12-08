@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Khan Sir's AI Academy — WhatsApp CRM</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="logo.jpg" alt="Khan Sir's AI Academy logo" class="logo">
+  <div>
+    <h1>Khan Sir's AI Academy</h1>
+    <p class="sub">WhatsApp CRM · OpenWA gateway</p>
+  </div>
+  <span id="modeBadge" class="badge">…</span>
+</header>
+<nav>
+  <button data-page="dashboard" class="active">Dashboard</button>
+  <button data-page="inbox">Inbox</button>
+  <button data-page="pipeline">Pipeline</button>
+  <button data-page="scheduled">Scheduled</button>
+  <button data-page="optouts">Opt-outs</button>
+  <button data-page="reports">Reports</button>
+  <button data-page="settings">Settings</button>
+</nav>
+<main>
+  <section id="page-dashboard" class="page active">
+    <h2>Dashboard</h2>
+    <div id="stats" class="cards"></div>
+    <p class="hint">Messages today · leads by stage · AI replies · pending scheduled sends · opted-out numbers.</p>
+    <h3>Test without a paired number</h3>
+    <p>Mock mode lets you test the inbox and pipeline with sample data — nothing is sent to WhatsApp. Use <b>Settings → Seed sample data</b>, then send a simulated message from the Inbox.</p>
+  </section>
+
+  <section id="page-inbox" class="page">
+    <h2>Inbox</h2>
+    <div class="inbox-wrap">
+      <div class="chat-list" id="chatList"></div>
+      <div class="chat-view">
+        <div id="chatHeader" class="chat-header">Select a chat</div>
+        <div id="chatMessages" class="chat-messages"></div>
+        <div class="send-row">
+          <input id="replyText" placeholder="Type a reply…" maxlength="4096">
+          <button id="sendReply">Send</button>
+        </div>
+        <p class="hint">Manual sends are STOP-checked. AI auto-replies only run on incoming webhooks (09:00–22:00 IST).</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="page-pipeline" class="page">
+    <h2>Leads Pipeline</h2>
+    <p class="hint">Drag a card to another column to change its stage. Click a card to edit tags or mark handover.</p>
+    <div id="pipeline" class="pipeline"></div>
+  </section>
+
+  <section id="page-scheduled" class="page">
+    <h2>Scheduled Messages</h2>
+    <form id="schedForm" class="form">
+      <input name="phone" placeholder="Phone, e.g. 919876543210" required>
+      <input name="name" placeholder="Name (optional)">
+      <input name="message" placeholder="Message" required maxlength="4096">
+      <input name="sendAtIst" placeholder="Send at IST — YYYY-MM-DD HH:mm" required>
+      <button type="submit">Schedule</button>
+    </form>
+    <p class="hint">STOP-checked before sending · max 50 sends/day · checked every 30 seconds.</p>
+    <table id="schedTable"><thead><tr><th>Phone</th><th>Message</th><th>Send at (IST)</th><th>Status</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="page-optouts" class="page">
+    <h2>Opt-outs (STOP list)</h2>
+    <form id="optoutForm" class="form">
+      <input name="phone" placeholder="Phone, e.g. 919876543210" required>
+      <input name="name" placeholder="Name (optional)">
+      <button type="submit">Add opt-out</button>
+    </form>
+    <table id="optoutTable"><thead><tr><th>Phone</th><th>Name</th><th>Status</th><th>Source</th><th>Opted out</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="page-reports" class="page">
+    <h2>Reports</h2>
+    <table id="reportTable"><thead><tr><th>Day</th><th>Messages</th><th>AI replies</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section id="page-settings" class="page">
+    <h2>Settings</h2>
+    <div id="settingsBox" class="cards"></div>
+    <div class="form">
+      <button id="testOpenwa">Test OpenWA connection</button>
+      <button id="syncChats">Sync chats from OpenWA</button>
+      <button id="seedSample">Seed sample data (mock)</button>
+    </div>
+    <pre id="settingsOut"></pre>
+    <p class="hint">Secrets live in environment variables (.env) — never in this UI or in code. Change OpenWA URL / key / session / Groq key / working hours in .env and restart.</p>
+    <p class="hint"><b>Ban-risk warning:</b> OpenWA is unofficial WhatsApp automation. Use a spare number only, message only people who expect your messages, honour STOP, no bulk/cold sends. No ban-free delivery is promised.</p>
+  </section>
+</main>
+<footer>Made with ❤️ by Danish Khan · Khan Sir's AI Academy</footer>
+<script src="app.js"></script>
+</body>
+</html>
